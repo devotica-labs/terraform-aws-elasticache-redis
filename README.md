@@ -43,7 +43,7 @@ Resource names compose from `namespace` / `environment` / `stage` / `name` (join
 ```hcl
 module "redis" {
   source  = "devotica-labs/elasticache-redis/aws"
-  version = "~> 0.1"
+  version = "~> 1.1"
 
   namespace = "dvtca"
   stage     = "prod"

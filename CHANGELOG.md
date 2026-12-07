@@ -8,6 +8,18 @@ Releases are cut automatically by `release-please` on merge to `main`,
 driven by Conventional Commit prefixes (`feat:` → minor, `fix:`/`docs:`/`chore:` → patch,
 `feat!:` or `BREAKING CHANGE:` footer → major).
 
+## [1.1.0](https://github.com/devotica-labs/terraform-aws-elasticache-redis/compare/v0.1.0...v1.1.0) (2026-12-07)
+
+
+### Features
+
+* **elasticache-redis:** enterprise-grade security hardening v1.1.0 ([6f3969a](https://github.com/devotica-labs/terraform-aws-elasticache-redis/commit/6f3969a33ec518b05c0072d7d192dfba60c14371))
+
+
+### Miscellaneous Chores
+
+* set release version ([38b23eb](https://github.com/devotica-labs/terraform-aws-elasticache-redis/commit/38b23eba91a9b5d6d2aea632bf4c055664bc5779))
+
 ## [1.1.0] - 2026-12-07
 
 ### Security (Kumar Abhinav review — Priority Fix)
