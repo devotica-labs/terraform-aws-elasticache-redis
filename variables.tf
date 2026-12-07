@@ -123,7 +123,7 @@ variable "transit_encryption_mode" {
 
 variable "auth_token" {
   type        = string
-  description = "Redis AUTH token (16-128 chars). Requires transit encryption. Prefer RBAC via `user_group_ids` for new deployments."
+  description = "Redis AUTH token (16-128 chars, printable ASCII, no spaces or @ or /). Requires transit_encryption_enabled = true. Prefer RBAC via user_group_ids for new deployments (engine >= 6.x). REQUIRED unless user_group_ids is set — unauthenticated Redis is not permitted (PCI-DSS 8.2.1, RBI CA-5)."
   default     = null
   sensitive   = true
 
@@ -146,7 +146,7 @@ variable "auth_token_update_strategy" {
 
 variable "user_group_ids" {
   type        = list(string)
-  description = "RBAC user group IDs to associate with the replication group (the modern alternative to auth_token)."
+  description = "RBAC user group IDs to associate with the replication group (preferred modern auth method for engine >= 6.x). REQUIRED unless auth_token is set — unauthenticated Redis is not permitted (PCI-DSS 8.2.1, RBI CA-5)."
   default     = null
 }
 

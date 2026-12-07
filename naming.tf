@@ -60,5 +60,9 @@ locals {
     Stage       = var.stage
   } : k => v if v != null && v != "" }
 
-  tags = merge(local.identity_tags, var.tags)
+  # Module-owned tags are merged last so var.tags cannot override them.
+  tags = merge(var.tags, local.identity_tags, {
+    ManagedBy = "devotica-terraform"
+    Module    = "terraform-aws-elasticache-redis"
+  })
 }

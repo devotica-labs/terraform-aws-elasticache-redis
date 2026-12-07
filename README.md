@@ -244,18 +244,18 @@ module "redis" {
 ## Requirements
 
 | Name | Version |
-|------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.5.0 |
-| <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 5.73.0 |
+| ---- | ------- |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.11.0 |
+| <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.44, < 7.0 |
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | >= 5.73.0 |
+| ---- | ------- |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.75.0 |
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [aws_cloudwatch_metric_alarm.cpu](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.memory](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_elasticache_parameter_group.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/elasticache_parameter_group) | resource |
@@ -268,7 +268,7 @@ module "redis" {
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_subnet_ids"></a> [subnet\_ids](#input\_subnet\_ids) | Private subnet IDs for the ElastiCache subnet group (one per AZ you want a node in). | `list(string)` | n/a | yes |
 | <a name="input_vpc_id"></a> [vpc\_id](#input\_vpc\_id) | VPC the Redis replication group and its security group live in. | `string` | n/a | yes |
 | <a name="input_alarm_actions"></a> [alarm\_actions](#input\_alarm\_actions) | ARNs notified when an alarm fires (e.g. an SNS topic). | `list(string)` | `[]` | no |
@@ -279,7 +279,7 @@ module "redis" {
 | <a name="input_apply_immediately"></a> [apply\_immediately](#input\_apply\_immediately) | Apply modifications immediately instead of during the maintenance window. | `bool` | `false` | no |
 | <a name="input_associated_security_group_ids"></a> [associated\_security\_group\_ids](#input\_associated\_security\_group\_ids) | Existing security group IDs to attach to the cache in addition to (or instead of) the created one. | `list(string)` | `[]` | no |
 | <a name="input_at_rest_encryption_enabled"></a> [at\_rest\_encryption\_enabled](#input\_at\_rest\_encryption\_enabled) | Encrypt data at rest. Uses an AWS-managed key unless `kms_key_id` is supplied. | `bool` | `true` | no |
-| <a name="input_auth_token"></a> [auth\_token](#input\_auth\_token) | Redis AUTH token (16-128 chars). Requires transit encryption. Prefer RBAC via `user_group_ids` for new deployments. | `string` | `null` | no |
+| <a name="input_auth_token"></a> [auth\_token](#input\_auth\_token) | Redis AUTH token (16-128 chars, printable ASCII, no spaces or @ or /). Requires transit\_encryption\_enabled = true. Prefer RBAC via user\_group\_ids for new deployments (engine >= 6.x). REQUIRED unless user\_group\_ids is set — unauthenticated Redis is not permitted (PCI-DSS 8.2.1, RBI CA-5). | `string` | `null` | no |
 | <a name="input_auth_token_update_strategy"></a> [auth\_token\_update\_strategy](#input\_auth\_token\_update\_strategy) | How to apply auth\_token changes: `SET`, `ROTATE`, or `DELETE`. | `string` | `"ROTATE"` | no |
 | <a name="input_auto_minor_version_upgrade"></a> [auto\_minor\_version\_upgrade](#input\_auto\_minor\_version\_upgrade) | Apply minor engine upgrades automatically during the maintenance window (engine 6+). | `bool` | `true` | no |
 | <a name="input_automatic_failover_enabled"></a> [automatic\_failover\_enabled](#input\_automatic\_failover\_enabled) | Automatically fail over to a replica if the primary fails. Requires at least one replica (cluster\_size >= 2). Forced on in cluster mode. | `bool` | `true` | no |
@@ -319,11 +319,11 @@ module "redis" {
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags applied to every taggable resource this module creates. | `map(string)` | `{}` | no |
 | <a name="input_transit_encryption_enabled"></a> [transit\_encryption\_enabled](#input\_transit\_encryption\_enabled) | Encrypt data in transit (TLS). Clients must connect over TLS when enabled. | `bool` | `true` | no |
 | <a name="input_transit_encryption_mode"></a> [transit\_encryption\_mode](#input\_transit\_encryption\_mode) | Transit-encryption migration mode: `preferred` or `required`. Set `preferred` first when enabling on an existing group, then `required`. | `string` | `null` | no |
-| <a name="input_user_group_ids"></a> [user\_group\_ids](#input\_user\_group\_ids) | RBAC user group IDs to associate with the replication group (the modern alternative to auth\_token). | `list(string)` | `null` | no |
+| <a name="input_user_group_ids"></a> [user\_group\_ids](#input\_user\_group\_ids) | RBAC user group IDs to associate with the replication group (preferred modern auth method for engine >= 6.x). REQUIRED unless auth\_token is set — unauthenticated Redis is not permitted (PCI-DSS 8.2.1, RBI CA-5). | `list(string)` | `null` | no |
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_arn"></a> [arn](#output\_arn) | Replication group ARN. |
 | <a name="output_auth_token_set"></a> [auth\_token\_set](#output\_auth\_token\_set) | Whether an AUTH token is configured (the token itself is never output). |
 | <a name="output_configuration_endpoint_address"></a> [configuration\_endpoint\_address](#output\_configuration\_endpoint\_address) | Configuration endpoint address (cluster mode). |

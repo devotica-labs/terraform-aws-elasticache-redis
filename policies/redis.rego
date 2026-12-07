@@ -1,0 +1,74 @@
+# Evaluate against `terraform show -json` plan output:
+#   conftest test plan.json --policy policies --namespace redis
+package redis
+import rego.v1
+
+required_tags := {"ManagedBy", "Module"}
+
+resources := [rc |
+	some rc in input.resource_changes
+	rc.mode == "managed"
+	rc.change.after != null
+]
+
+replication_groups := [rc | some rc in resources; rc.type == "aws_elasticache_replication_group"]
+
+# Plan JSON may omit an attribute or set it to null. Reading through object.get keeps
+# the rules defined in both cases — a direct field access on a missing attribute makes
+# the rule undefined, so it would silently not fire.
+user_group_count(after) := count(groups) if {
+	groups := object.get(after, "user_group_ids", null)
+	groups != null
+} else := 0
+
+# DENY 1: No authentication — neither auth_token nor user_group_ids set
+deny contains msg if {
+	some rg in replication_groups
+	object.get(rg.change.after, "auth_token", null) == null
+	user_group_count(rg.change.after) == 0
+	msg := sprintf(
+		"DENY: %v — Redis has no authentication. Set auth_token or user_group_ids (PCI-DSS 8.2.1, RBI CA-5).",
+		[rg.address],
+	)
+}
+
+# DENY 2: at_rest_encryption_enabled must be true
+deny contains msg if {
+	some rg in replication_groups
+	object.get(rg.change.after, "at_rest_encryption_enabled", false) != true
+	msg := sprintf(
+		"DENY: %v — at_rest_encryption_enabled must be true (PCI-DSS 3.5, RBI CSF).",
+		[rg.address],
+	)
+}
+
+# DENY 3: transit_encryption_enabled must be true
+deny contains msg if {
+	some rg in replication_groups
+	object.get(rg.change.after, "transit_encryption_enabled", false) != true
+	msg := sprintf(
+		"DENY: %v — transit_encryption_enabled must be true (PCI-DSS 4.2.1, RBI CSF).",
+		[rg.address],
+	)
+}
+
+# DENY 4: Required tags
+deny contains msg if {
+	some rg in replication_groups
+	some tag in required_tags
+	not object.get(object.get(rg.change.after, "tags", {}), tag, null)
+	msg := sprintf(
+		"DENY: %v — missing required tag: %v.",
+		[rg.address, tag],
+	)
+}
+
+# DENY 5: snapshot_retention_limit must be >= 7
+deny contains msg if {
+	some rg in replication_groups
+	object.get(rg.change.after, "snapshot_retention_limit", 0) < 7
+	msg := sprintf(
+		"DENY: %v — snapshot_retention_limit must be >= 7 days (RBI data durability).",
+		[rg.address],
+	)
+}

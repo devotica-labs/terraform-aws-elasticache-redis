@@ -9,6 +9,9 @@ variables {
   vpc_id                     = "vpc-00000000000000000"
   subnet_ids                 = ["subnet-aaaaaaaaaaaaaaaaa", "subnet-bbbbbbbbbbbbbbbbb"]
   allowed_security_group_ids = ["sg-00000000000000000"]
+
+  # Every fixture is authenticated: the auth_required check fails a test run otherwise.
+  user_group_ids = ["ug-devotica-test"]
 }
 
 run "replication_group_id_from_name" {

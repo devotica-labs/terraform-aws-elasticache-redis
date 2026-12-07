@@ -1,7 +1,9 @@
 # Plan-only unit tests — no AWS credentials required. The module has no data
-# sources, so an empty mock provider suffices.
+# sources; computed values come from the shared mock file.
 
-mock_provider "aws" {}
+mock_provider "aws" {
+  source = "./tests/mocks"
+}
 
 variables {
   namespace                  = "dvtca"
@@ -10,6 +12,9 @@ variables {
   vpc_id                     = "vpc-00000000000000000"
   subnet_ids                 = ["subnet-aaaaaaaaaaaaaaaaa", "subnet-bbbbbbbbbbbbbbbbb"]
   allowed_security_group_ids = ["sg-00000000000000000"]
+
+  # Every fixture is authenticated: the auth_required check fails a test run otherwise.
+  user_group_ids = ["ug-devotica-test"]
 }
 
 run "replication_group_created" {
@@ -120,5 +125,89 @@ run "subnet_and_parameter_group_created" {
   assert {
     condition     = length(aws_elasticache_parameter_group.this) == 1
     error_message = "A parameter group must be created by default."
+  }
+}
+
+run "auth_token_satisfies_auth_requirement" {
+  command = plan
+  variables {
+    auth_token                 = "super-secret-token-minimum-16-chars"
+    transit_encryption_enabled = true
+    user_group_ids             = null # auth_token and user_group_ids are mutually exclusive in the provider
+  }
+  # check block "auth_required" must not fire (condition passes)
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].auth_token == "super-secret-token-minimum-16-chars"
+    error_message = "auth_token must be passed through to the replication group."
+  }
+}
+
+run "user_group_satisfies_auth_requirement" {
+  command = plan
+  variables {
+    user_group_ids = ["ug-devotica-app-prod"]
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].user_group_ids == toset(["ug-devotica-app-prod"])
+    error_message = "user_group_ids must be passed through to the replication group."
+  }
+}
+
+run "module_tags_cannot_be_overridden" {
+  command = plan
+  variables {
+    auth_token                 = "super-secret-token-minimum-16-chars"
+    transit_encryption_enabled = true
+    user_group_ids             = null # auth_token and user_group_ids are mutually exclusive in the provider
+    tags = {
+      ManagedBy = "attacker"
+      Module    = "attacker"
+      custom    = "my-value"
+    }
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].tags["ManagedBy"] == "devotica-terraform"
+    error_message = "ManagedBy tag must not be overridable by var.tags."
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].tags["Module"] == "terraform-aws-elasticache-redis"
+    error_message = "Module tag must not be overridable by var.tags."
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].tags["custom"] == "my-value"
+    error_message = "Custom caller tags must pass through."
+  }
+}
+
+# Negative case: under `terraform test` a failing check block fails the run, so the
+# missing-authentication warning can be asserted directly.
+run "reject_no_authentication" {
+  command = plan
+  variables {
+    auth_token     = null
+    user_group_ids = null
+  }
+  expect_failures = [check.auth_required]
+}
+
+run "reject_empty_user_group_list" {
+  command = plan
+  variables {
+    auth_token     = null
+    user_group_ids = []
+  }
+  expect_failures = [check.auth_required]
+}
+
+run "disabled_module_skips_auth_requirement" {
+  command = plan
+  variables {
+    enabled        = false
+    auth_token     = null
+    user_group_ids = null
+  }
+  assert {
+    condition     = length(aws_elasticache_replication_group.this) == 0
+    error_message = "enabled = false must create nothing and not require authentication."
   }
 }

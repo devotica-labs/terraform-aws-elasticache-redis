@@ -8,6 +8,36 @@ Releases are cut automatically by `release-please` on merge to `main`,
 driven by Conventional Commit prefixes (`feat:` → minor, `fix:`/`docs:`/`chore:` → patch,
 `feat!:` or `BREAKING CHANGE:` footer → major).
 
+## [1.1.0] - 2026-12-07
+
+### Security (Kumar Abhinav review — Priority Fix)
+- **Auth enforcement**: Added `check "auth_required"` block that surfaces
+  a plan-time warning when neither `auth_token` nor `user_group_ids` is set.
+  Unauthenticated Redis violates PCI-DSS 8.2.1 and RBI CA-5. OPA policy
+  `policies/redis.rego` turns this into a hard deny wherever the policy gate runs
+  (not yet wired into this repository's CI — see SUMMARY.md).
+- **OPA policy**: Added `policies/redis.rego` enforcing auth, encryption,
+  TLS, required tags, and minimum snapshot retention (RBI data durability),
+  with tests in `policies/redis_test.rego`.
+
+### Changed
+- Provider version constraint updated to `>= 6.44, < 7.0` (library standard).
+- Terraform version constraint updated to `>= 1.11.0` (required for mock_provider tests).
+  CI Terraform version raised from 1.9.5 to 1.11.4 to match.
+- Tag merge order fixed: `ManagedBy` and `Module` tags are now last in the
+  merge chain and cannot be overridden by `var.tags`.
+- `auth_token` and `user_group_ids` descriptions now state that one of them is required.
+
+### Tests
+- Added `tests/mocks/aws.tfmock.hcl` for offline unit testing.
+- Updated `mock_provider` to use mock source file.
+- Added tests: `auth_token_satisfies_auth_requirement`,
+  `user_group_satisfies_auth_requirement`, `module_tags_cannot_be_overridden`.
+- Added negative tests `reject_no_authentication` and `reject_empty_user_group_list`
+  (`expect_failures = [check.auth_required]`) and `disabled_module_skips_auth_requirement`.
+- Unit and contract fixtures now set `user_group_ids`: under `terraform test` a failing
+  check block fails the run, so unauthenticated fixtures would no longer pass.
+
 ## 0.1.0 (2026-06-22)
 
 

@@ -50,6 +50,25 @@ check "auth_token_requires_transit" {
   }
 }
 
+check "auth_required" {
+  assert {
+    condition = (
+      !local.enabled ||
+      var.auth_token != null ||
+      (var.user_group_ids != null && length(var.user_group_ids) > 0)
+    )
+    error_message = <<-EOT
+      Security violation: Redis authentication is not configured.
+      Every Redis replication group must have at least one of:
+        - auth_token: a 16-128 character AUTH token (legacy; requires transit_encryption_enabled = true)
+        - user_group_ids: an RBAC user group (preferred for new deployments, engine >= 6.x)
+      Neither is set. This would create an unauthenticated Redis endpoint, which
+      violates PCI-DSS Requirement 8.2.1 and RBI Cyber Security Framework control CA-5.
+      Set at least one before applying.
+    EOT
+  }
+}
+
 # ---------------------------------------------------------------------------
 # Security group
 # ---------------------------------------------------------------------------
