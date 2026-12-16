@@ -35,10 +35,15 @@ deny contains msg if {
 	)
 }
 
+# AWS provider 6.x reports some boolean flags as strings in plan JSON:
+# at_rest_encryption_enabled is "true", transit_encryption_enabled is true.
+# Accept both forms; anything else (false, "false", null, absent) is off.
+flag_on(after, key) if object.get(after, key, false) in {true, "true"}
+
 # DENY 2: at_rest_encryption_enabled must be true
 deny contains msg if {
 	some rg in replication_groups
-	object.get(rg.change.after, "at_rest_encryption_enabled", false) != true
+	not flag_on(rg.change.after, "at_rest_encryption_enabled")
 	msg := sprintf(
 		"DENY: %v — at_rest_encryption_enabled must be true (PCI-DSS 3.5, RBI CSF).",
 		[rg.address],
@@ -48,7 +53,7 @@ deny contains msg if {
 # DENY 3: transit_encryption_enabled must be true
 deny contains msg if {
 	some rg in replication_groups
-	object.get(rg.change.after, "transit_encryption_enabled", false) != true
+	not flag_on(rg.change.after, "transit_encryption_enabled")
 	msg := sprintf(
 		"DENY: %v — transit_encryption_enabled must be true (PCI-DSS 4.2.1, RBI CSF).",
 		[rg.address],

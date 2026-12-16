@@ -59,6 +59,20 @@ test_at_rest_enabled_allowed if {
 	count([m | some m in deny; contains(m, "at_rest_encryption_enabled")]) == 0 with input as plan({})
 }
 
+# Provider 6.x writes at_rest_encryption_enabled as a string in plan JSON.
+test_at_rest_string_true_allowed if {
+	count([m | some m in deny; contains(m, "at_rest_encryption_enabled")]) == 0 with input as plan({"at_rest_encryption_enabled": "true"})
+}
+
+test_at_rest_string_false_denied if {
+	sprintf("DENY: %v — at_rest_encryption_enabled must be true (PCI-DSS 3.5, RBI CSF).", [addr]) in deny with input as plan({"at_rest_encryption_enabled": "false"})
+}
+
+test_at_rest_absent_denied if {
+	after := object.remove(good_after, ["at_rest_encryption_enabled"])
+	count([m | some m in deny; contains(m, "at_rest_encryption_enabled")]) == 1 with input as {"resource_changes": [{"address": addr, "type": "aws_elasticache_replication_group", "mode": "managed", "change": {"after": after}}]}
+}
+
 # DENY 3 — in-transit encryption
 test_transit_disabled_denied if {
 	sprintf("DENY: %v — transit_encryption_enabled must be true (PCI-DSS 4.2.1, RBI CSF).", [addr]) in deny with input as plan({"transit_encryption_enabled": false})
@@ -66,6 +80,14 @@ test_transit_disabled_denied if {
 
 test_transit_enabled_allowed if {
 	count([m | some m in deny; contains(m, "transit_encryption_enabled")]) == 0 with input as plan({})
+}
+
+test_transit_string_true_allowed if {
+	count([m | some m in deny; contains(m, "transit_encryption_enabled")]) == 0 with input as plan({"transit_encryption_enabled": "true"})
+}
+
+test_transit_string_false_denied if {
+	sprintf("DENY: %v — transit_encryption_enabled must be true (PCI-DSS 4.2.1, RBI CSF).", [addr]) in deny with input as plan({"transit_encryption_enabled": "false"})
 }
 
 # DENY 4 — required tags
