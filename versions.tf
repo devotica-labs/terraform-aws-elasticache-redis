@@ -1,6 +1,6 @@
 terraform {
-  # Library standard. check blocks (main.tf) need >= 1.5, lifecycle preconditions
-  # >= 1.3, mock_provider tests >= 1.7, and override_resource in tests >= 1.11.
+  # Library standard. This module itself needs >= 1.9 (variable validations that
+  # refer to other variables) and >= 1.7 (mock_provider tests).
   required_version = ">= 1.11.0"
 
   required_providers {

@@ -10,7 +10,7 @@ driven by Conventional Commit prefixes (`feat:` → minor, `fix:`/`docs:`/`chore
 
 ## [1.1.0] - 2026-12-07
 
-### Security (Kumar Abhinav review — Priority Fix)
+### Security (security review, priority fix)
 - **Auth enforcement**: Added `check "auth_required"` block that surfaces
   a plan-time warning when neither `auth_token` nor `user_group_ids` is set.
   Unauthenticated Redis violates PCI-DSS 8.2.1 and RBI CA-5. OPA policy

@@ -42,7 +42,7 @@ module "redis" {
   # TLS in transit + RBAC (preferred over a shared auth token).
   transit_encryption_enabled = true
   transit_encryption_mode    = "required"
-  user_group_ids             = ["dvtca-prod-payments-app"]
+  user_group_ids             = ["example-prod-payments-app"]
 
   # Ingress only from the application security group.
   allowed_security_group_ids = ["sg-0appapp00000000000"]
@@ -70,7 +70,7 @@ module "redis" {
   tags = {
     Environment = "prod"
     Project     = "payments"
-    Owner       = "platform@devotica.com"
+    Owner       = "platform@example.com"
     CostCenter  = "PLATFORM"
     ManagedBy   = "Terraform"
     Repo        = "https://github.com/devotica-labs/terraform-aws-elasticache-redis"

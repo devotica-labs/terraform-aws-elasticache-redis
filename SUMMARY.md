@@ -1,6 +1,8 @@
 # terraform-aws-elasticache-redis — v1.1.0 Change Summary
 
-Written for a lead architect or technical reviewer. Covers the security priority fix from Kumar Abhinav's review and the supporting changes.
+Written for a lead architect or technical reviewer. Covers the security review, priority fix, and the supporting changes.
+
+> **Later change:** `check "auth_required"` has since become a precondition on the replication group, so an unauthenticated group now fails `terraform plan`. The sections below describe v1.1.0 as released.
 
 ---
 
@@ -17,7 +19,7 @@ It is deliberately a **check block, not a precondition**:
 - it shows in every plan, including for configurations where nothing is created yet;
 - it does **not** block apply, so existing deployments that are being migrated to authentication are not broken mid-migration.
 
-Consequence: on its own, the check warns but does not stop an unauthenticated deployment. The hard stop is the OPA policy below.
+Consequence: on its own, the check warns but does not stop an unauthenticated deployment. The OPA policy below is **not** a hard stop either: the central policy pack that CI runs has no ElastiCache rules, and nothing in CI runs `policies/redis.rego` or `policies/*_test.rego` yet. In v1.1.0 nothing blocks an unauthenticated deployment.
 
 ### OPA policy `policies/redis.rego`
 Five deny rules against the plan JSON:
@@ -45,7 +47,7 @@ Attributes are read with `object.get`, because plan JSON may omit an attribute o
 
 **Check blocks behave differently under `terraform test`:** in `plan`/`apply` a failing check is a warning, but in a test run it **fails the run**. So:
 - The negative case is tested directly: `reject_no_authentication` and `reject_empty_user_group_list` use `expect_failures = [check.auth_required]`, and `disabled_module_skips_auth_requirement` confirms `enabled = false` is exempt.
-- Every existing fixture (unit and contract) now sets `user_group_ids = ["ug-devotica-test"]`; without authentication, the new check would fail all of them.
+- Every existing fixture (unit and contract) now sets `user_group_ids` (now `["example-test-user-group"]`); without authentication, the new check would fail all of them.
 
 **`auth_token` and `user_group_ids` are mutually exclusive** in the AWS provider ("conflicts with"), so a replication group uses one or the other, never both. The AUTH-token test runs set `user_group_ids = null` for that reason; setting both fails the plan with a provider error.
 

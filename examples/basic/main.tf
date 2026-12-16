@@ -39,7 +39,7 @@ module "redis" {
   tags = {
     Environment = "dev"
     Project     = "terraform-aws-elasticache-redis"
-    Owner       = "platform@devotica.com"
+    Owner       = "platform@example.com"
     CostCenter  = "PLATFORM-OSS"
     ManagedBy   = "Terraform"
     Repo        = "https://github.com/devotica-labs/terraform-aws-elasticache-redis"
