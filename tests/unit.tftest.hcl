@@ -13,8 +13,10 @@ variables {
   subnet_ids                 = ["subnet-aaaaaaaaaaaaaaaaa", "subnet-bbbbbbbbbbbbbbbbb"]
   allowed_security_group_ids = ["sg-00000000000000000"]
 
-  # Every fixture is authenticated: the auth_required check fails a test run otherwise.
-  user_group_ids = ["ug-devotica-test"]
+  # Every fixture is authenticated (the auth precondition refuses it otherwise) and
+  # carries an allowed Environment tag (the tags validation refuses it otherwise).
+  user_group_ids = ["example-test-user-group"]
+  tags           = { Environment = "dev" }
 }
 
 run "replication_group_created" {
@@ -108,10 +110,10 @@ run "byo_security_group_skips_creation" {
 run "kms_key_passthrough_when_set" {
   command = plan
   variables {
-    kms_key_id = "arn:aws:kms:ap-south-1:111122223333:key/abc"
+    kms_key_id = "arn:aws:kms:example-region-1:111122223333:key/abc"
   }
   assert {
-    condition     = aws_elasticache_replication_group.this[0].kms_key_id == "arn:aws:kms:ap-south-1:111122223333:key/abc"
+    condition     = aws_elasticache_replication_group.this[0].kms_key_id == "arn:aws:kms:example-region-1:111122223333:key/abc"
     error_message = "The supplied KMS key must be passed through for at-rest encryption."
   }
 }
@@ -135,7 +137,7 @@ run "auth_token_satisfies_auth_requirement" {
     transit_encryption_enabled = true
     user_group_ids             = null # auth_token and user_group_ids are mutually exclusive in the provider
   }
-  # check block "auth_required" must not fire (condition passes)
+  # The auth precondition must pass.
   assert {
     condition     = aws_elasticache_replication_group.this[0].auth_token == "super-secret-token-minimum-16-chars"
     error_message = "auth_token must be passed through to the replication group."
@@ -145,10 +147,10 @@ run "auth_token_satisfies_auth_requirement" {
 run "user_group_satisfies_auth_requirement" {
   command = plan
   variables {
-    user_group_ids = ["ug-devotica-app-prod"]
+    user_group_ids = ["example-prod-user-group"]
   }
   assert {
-    condition     = aws_elasticache_replication_group.this[0].user_group_ids == toset(["ug-devotica-app-prod"])
+    condition     = aws_elasticache_replication_group.this[0].user_group_ids == toset(["example-prod-user-group"])
     error_message = "user_group_ids must be passed through to the replication group."
   }
 }
@@ -160,9 +162,10 @@ run "module_tags_cannot_be_overridden" {
     transit_encryption_enabled = true
     user_group_ids             = null # auth_token and user_group_ids are mutually exclusive in the provider
     tags = {
-      ManagedBy = "attacker"
-      Module    = "attacker"
-      custom    = "my-value"
+      Environment = "dev"
+      ManagedBy   = "attacker"
+      Module      = "attacker"
+      custom      = "my-value"
     }
   }
   assert {
@@ -179,15 +182,16 @@ run "module_tags_cannot_be_overridden" {
   }
 }
 
-# Negative case: under `terraform test` a failing check block fails the run, so the
-# missing-authentication warning can be asserted directly.
+# ---------------------------------------------------------------------------
+# Authentication — precondition on the replication group
+# ---------------------------------------------------------------------------
 run "reject_no_authentication" {
   command = plan
   variables {
     auth_token     = null
     user_group_ids = null
   }
-  expect_failures = [check.auth_required]
+  expect_failures = [aws_elasticache_replication_group.this]
 }
 
 run "reject_empty_user_group_list" {
@@ -196,7 +200,7 @@ run "reject_empty_user_group_list" {
     auth_token     = null
     user_group_ids = []
   }
-  expect_failures = [check.auth_required]
+  expect_failures = [aws_elasticache_replication_group.this]
 }
 
 run "disabled_module_skips_auth_requirement" {
@@ -209,5 +213,139 @@ run "disabled_module_skips_auth_requirement" {
   assert {
     condition     = length(aws_elasticache_replication_group.this) == 0
     error_message = "enabled = false must create nothing and not require authentication."
+  }
+}
+
+# auth_token with transit off is refused, so the token is never dropped silently.
+# The transit_encryption_enabled validation is the guard that reports: Terraform does
+# not evaluate the auth_token validation (or the precondition) once a variable it
+# references has failed its own validation. Those two stay as defence in depth.
+run "reject_auth_token_without_transit" {
+  command = plan
+  variables {
+    auth_token                 = "super-secret-token-minimum-16-chars"
+    transit_encryption_enabled = false
+    user_group_ids             = null
+  }
+  expect_failures = [var.transit_encryption_enabled]
+}
+
+# ---------------------------------------------------------------------------
+# Encryption — variable validations
+# ---------------------------------------------------------------------------
+run "reject_transit_encryption_disabled" {
+  command = plan
+  variables {
+    transit_encryption_enabled = false
+  }
+  expect_failures = [var.transit_encryption_enabled]
+}
+
+run "reject_at_rest_encryption_disabled" {
+  command = plan
+  variables {
+    at_rest_encryption_enabled = false
+  }
+  expect_failures = [var.at_rest_encryption_enabled]
+}
+
+run "reject_transit_mode_preferred" {
+  command = plan
+  variables {
+    transit_encryption_mode = "preferred"
+  }
+  expect_failures = [var.transit_encryption_mode]
+}
+
+run "transit_mode_required_allowed" {
+  command = plan
+  variables {
+    transit_encryption_mode = "required"
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].transit_encryption_mode == "required"
+    error_message = "transit_encryption_mode = \"required\" must be passed through."
+  }
+}
+
+run "transit_mode_unset_allowed" {
+  command = plan
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].transit_encryption_enabled == true
+    error_message = "With transit_encryption_mode unset, transit encryption must still be on."
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Environment tag — validation on var.tags
+# ---------------------------------------------------------------------------
+run "reject_environment_production" {
+  command = plan
+  variables {
+    tags = { Environment = "production" }
+  }
+  expect_failures = [var.tags]
+}
+
+run "reject_missing_environment_tag" {
+  command = plan
+  variables {
+    tags = { Project = "example" }
+  }
+  expect_failures = [var.tags]
+}
+
+run "environment_dev_allowed" {
+  command = plan
+  variables {
+    tags = { Environment = "dev" }
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].tags["Environment"] == "dev"
+    error_message = "Environment = dev must be accepted and applied."
+  }
+}
+
+run "environment_stage_allowed" {
+  command = plan
+  variables {
+    tags = { Environment = "stage" }
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].tags["Environment"] == "stage"
+    error_message = "Environment = stage must be accepted and applied."
+  }
+}
+
+run "environment_prod_allowed" {
+  command = plan
+  variables {
+    tags = { Environment = "prod" }
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].tags["Environment"] == "prod"
+    error_message = "Environment = prod must be accepted and applied."
+  }
+}
+
+# The environment input is a name segment (e.g. a short region code). It goes to the
+# Region tag and must not overwrite the caller's Environment tag.
+run "environment_input_sets_region_tag_only" {
+  command = plan
+  variables {
+    environment = "example"
+    tags        = { Environment = "prod" }
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].tags["Environment"] == "prod"
+    error_message = "The environment input must not overwrite the caller's Environment tag."
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].tags["Region"] == "example"
+    error_message = "The environment input must be applied as the Region tag."
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.this[0].replication_group_id == "dvtca-example-test-unit"
+    error_message = "The environment input must still be part of the composed name."
   }
 }

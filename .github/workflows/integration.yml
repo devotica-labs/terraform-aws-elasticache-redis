@@ -12,6 +12,12 @@ on:
       subnet_id_b:
         description: "Private subnet ID in AZ b."
         required: true
+      vpc_id:
+        description: "VPC ID that contains both subnets."
+        required: true
+      allowed_security_group_id:
+        description: "Security group ID allowed to reach Redis (e.g. a test client SG)."
+        required: true
 
 permissions:
   id-token: write
@@ -35,5 +41,7 @@ jobs:
       - run: terraform init
       - name: terraform test (integration)
         env:
+          TF_VAR_vpc_id: ${{ inputs.vpc_id }}
           TF_VAR_subnet_ids: '["${{ inputs.subnet_id_a }}","${{ inputs.subnet_id_b }}"]'
+          TF_VAR_allowed_security_group_ids: '["${{ inputs.allowed_security_group_id }}"]'
         run: terraform test -filter=tests/integration.tftest.hcl

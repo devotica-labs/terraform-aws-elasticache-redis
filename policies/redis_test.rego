@@ -9,12 +9,17 @@ good_after := {
 	"at_rest_encryption_enabled": true,
 	"transit_encryption_enabled": true,
 	"snapshot_retention_limit": 7,
-	"tags": {"ManagedBy": "devotica-terraform", "Module": "terraform-aws-elasticache-redis"},
+	"tags": {"ManagedBy": "devotica-terraform", "Module": "terraform-aws-elasticache-redis", "Environment": "prod"},
 }
+
+# Replaces each top-level key of base that extra names. object.union alone merges
+# nested objects, so {"tags": {}} would keep every tag and a missing-tag case could
+# never be built.
+override(base, extra) := object.union(object.remove(base, object.keys(extra)), extra)
 
 rg(overrides) := {
 	"address": addr, "type": "aws_elasticache_replication_group", "mode": "managed",
-	"change": {"after": object.union(good_after, overrides)},
+	"change": {"after": override(good_after, overrides)},
 }
 
 plan(overrides) := {"resource_changes": [rg(overrides)]}
@@ -42,7 +47,7 @@ test_auth_token_allowed if {
 }
 
 test_user_groups_allowed if {
-	count([m | some m in deny; contains(m, "no authentication")]) == 0 with input as plan({"auth_token": null, "user_group_ids": ["ug-devotica-app-prod"]})
+	count([m | some m in deny; contains(m, "no authentication")]) == 0 with input as plan({"auth_token": null, "user_group_ids": ["example-prod-user-group"]})
 }
 
 # DENY 2 — at-rest encryption
@@ -65,11 +70,16 @@ test_transit_enabled_allowed if {
 
 # DENY 4 — required tags
 test_missing_managed_by_denied if {
-	sprintf("DENY: %v — missing required tag: ManagedBy.", [addr]) in deny with input as plan({"tags": {"Module": "terraform-aws-elasticache-redis"}})
+	sprintf("DENY: %v — missing required tag: ManagedBy.", [addr]) in deny with input as plan({"tags": {"Module": "terraform-aws-elasticache-redis", "Environment": "prod"}})
 }
 
 test_missing_all_tags_denied if {
 	count([m | some m in deny; contains(m, "missing required tag")]) == 2 with input as plan({"tags": {}})
+}
+
+test_tags_attribute_absent_denied if {
+	after := object.remove(good_after, ["tags"])
+	count([m | some m in deny; contains(m, "missing required tag")]) == 2 with input as {"resource_changes": [{"address": addr, "type": "aws_elasticache_replication_group", "mode": "managed", "change": {"after": after}}]}
 }
 
 test_required_tags_present_allowed if {
@@ -83,4 +93,19 @@ test_short_snapshot_retention_denied if {
 
 test_snapshot_retention_seven_allowed if {
 	count([m | some m in deny; contains(m, "snapshot_retention_limit")]) == 0 with input as plan({"snapshot_retention_limit": 7})
+}
+
+# DENY 6 — Environment tag value
+test_environment_production_denied if {
+	sprintf("DENY: %v — tag Environment must be one of dev, stage, prod.", [addr]) in deny with input as plan({"tags": {"ManagedBy": "devotica-terraform", "Module": "terraform-aws-elasticache-redis", "Environment": "production"}})
+}
+
+test_environment_missing_denied if {
+	count([m | some m in deny; contains(m, "tag Environment")]) == 1 with input as plan({"tags": {"ManagedBy": "devotica-terraform", "Module": "terraform-aws-elasticache-redis"}})
+}
+
+test_environment_allowed_values if {
+	every env in ["dev", "stage", "prod"] {
+		count(deny) == 0 with input as plan({"tags": {"ManagedBy": "devotica-terraform", "Module": "terraform-aws-elasticache-redis", "Environment": env}})
+	}
 }

@@ -10,8 +10,10 @@ variables {
   subnet_ids                 = ["subnet-aaaaaaaaaaaaaaaaa", "subnet-bbbbbbbbbbbbbbbbb"]
   allowed_security_group_ids = ["sg-00000000000000000"]
 
-  # Every fixture is authenticated: the auth_required check fails a test run otherwise.
-  user_group_ids = ["ug-devotica-test"]
+  # Every fixture is authenticated (the auth precondition refuses it otherwise) and
+  # carries an allowed Environment tag (the tags validation refuses it otherwise).
+  user_group_ids = ["example-test-user-group"]
+  tags           = { Environment = "dev" }
 }
 
 run "replication_group_id_from_name" {
