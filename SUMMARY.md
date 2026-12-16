@@ -1,8 +1,8 @@
-# terraform-aws-elasticache-redis — v1.1.0 Change Summary
+# terraform-aws-elasticache-redis — the next release Change Summary
 
 Written for a lead architect or technical reviewer. Covers the security review, priority fix, and the supporting changes.
 
-> **Later change:** `check "auth_required"` has since become a precondition on the replication group, so an unauthenticated group now fails `terraform plan`. The sections below describe v1.1.0 as released.
+> **Later change:** `check "auth_required"` has since become a precondition on the replication group, so an unauthenticated group now fails `terraform plan`. The sections below describe the next release as released.
 
 ---
 
@@ -19,7 +19,7 @@ It is deliberately a **check block, not a precondition**:
 - it shows in every plan, including for configurations where nothing is created yet;
 - it does **not** block apply, so existing deployments that are being migrated to authentication are not broken mid-migration.
 
-Consequence: on its own, the check warns but does not stop an unauthenticated deployment. The OPA policy below is **not** a hard stop either: the central policy pack that CI runs has no ElastiCache rules, and nothing in CI runs `policies/redis.rego` or `policies/*_test.rego` yet. In v1.1.0 nothing blocks an unauthenticated deployment.
+Consequence: on its own, the check warns but does not stop an unauthenticated deployment. The OPA policy below is **not** a hard stop either: the central policy pack that CI runs has no ElastiCache rules, and nothing in CI runs `policies/redis.rego` or `policies/*_test.rego` yet. In the next release nothing blocks an unauthenticated deployment.
 
 ### OPA policy `policies/redis.rego`
 Five deny rules against the plan JSON:
