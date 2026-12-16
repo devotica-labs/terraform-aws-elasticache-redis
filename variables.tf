@@ -98,9 +98,14 @@ variable "multi_az_enabled" {
 # ---------------------------------------------------------------------------
 variable "at_rest_encryption_enabled" {
   type        = bool
-  description = "Encrypt data at rest. Uses an AWS-managed key unless `kms_key_id` is supplied."
+  description = "Encrypt data at rest. Must be true; kept as an input for compatibility. Uses an AWS-managed key unless `kms_key_id` is supplied."
   # Devotica fintech default: the AWS default is false.
   default = true
+
+  validation {
+    condition     = var.at_rest_encryption_enabled == true
+    error_message = "at_rest_encryption_enabled must be true (PCI-DSS 3.5). Remove the override or set at_rest_encryption_enabled = true."
+  }
 }
 
 variable "kms_key_id" {
@@ -111,14 +116,24 @@ variable "kms_key_id" {
 
 variable "transit_encryption_enabled" {
   type        = bool
-  description = "Encrypt data in transit (TLS). Clients must connect over TLS when enabled."
+  description = "Encrypt data in transit (TLS). Must be true; kept as an input for compatibility. Clients must connect over TLS."
   default     = true
+
+  validation {
+    condition     = var.transit_encryption_enabled == true
+    error_message = "transit_encryption_enabled must be true (PCI-DSS 4.2.1). Remove the override or set transit_encryption_enabled = true."
+  }
 }
 
 variable "transit_encryption_mode" {
   type        = string
-  description = "Transit-encryption migration mode: `preferred` or `required`. Set `preferred` first when enabling on an existing group, then `required`."
+  description = "Transit-encryption mode: null (leave unset) or `required`. `preferred` is refused because it lets clients connect without TLS."
   default     = null
+
+  validation {
+    condition     = var.transit_encryption_mode == null || var.transit_encryption_mode == "required"
+    error_message = "transit_encryption_mode must be null or \"required\". \"preferred\" allows plaintext clients and is refused: set transit_encryption_mode = \"required\" or leave it unset."
+  }
 }
 
 variable "auth_token" {
@@ -130,6 +145,11 @@ variable "auth_token" {
   validation {
     condition     = var.auth_token == null || can(regex("^.{16,128}$", coalesce(var.auth_token, "x")))
     error_message = "auth_token must be between 16 and 128 characters."
+  }
+
+  validation {
+    condition     = var.auth_token == null || var.transit_encryption_enabled
+    error_message = "auth_token requires transit_encryption_enabled = true. Set transit_encryption_enabled = true, or remove auth_token and use user_group_ids."
   }
 }
 

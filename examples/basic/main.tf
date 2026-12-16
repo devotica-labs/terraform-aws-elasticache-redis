@@ -29,14 +29,17 @@ module "redis" {
   # Allow the app tier in on 6379.
   allowed_security_group_ids = ["sg-0appapp00000000000"]
 
+  # Authentication is mandatory: an RBAC user group (or an auth_token).
+  user_group_ids = ["example-app-user-group"]
+
   # Fintech defaults already cover the rest: at-rest + in-transit encryption,
   # 2 nodes with automatic failover + Multi-AZ, 7-day snapshot retention,
   # Graviton node type, apply_immediately = false.
 
   tags = {
-    Environment = "sandbox"
+    Environment = "dev"
     Project     = "terraform-aws-elasticache-redis"
-    Owner       = "platform@devotica.com"
+    Owner       = "platform@example.com"
     CostCenter  = "PLATFORM-OSS"
     ManagedBy   = "Terraform"
     Repo        = "https://github.com/devotica-labs/terraform-aws-elasticache-redis"

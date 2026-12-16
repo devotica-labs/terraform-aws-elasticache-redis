@@ -54,11 +54,14 @@ module "redis" {
 
   allowed_security_group_ids = [module.app.security_group_id]
 
+  # Authentication is required: an RBAC user group, or auth_token.
+  user_group_ids = ["example-app-user-group"]
+
   # Centralise the at-rest key (optional — omit for the AWS-managed key):
   kms_key_id = module.kms.key_arn
 
   tags = {
-    Environment = "production"
+    Environment = "prod" # required: dev, stage or prod
     Project     = "sessions"
     Owner       = "platform@example.com"
     CostCenter  = "PLATFORM"
@@ -73,7 +76,7 @@ See [`examples/complete`](examples/complete/main.tf) for the full surface (CMK, 
 
 Each hardened default is annotated `# Devotica fintech default` in [`variables.tf`](variables.tf):
 
-- **`at_rest_encryption_enabled = true`** and **`transit_encryption_enabled = true`** — data is encrypted at rest and over the wire. Pass `kms_key_id` for a customer-managed key; clients must connect over TLS.
+- **`at_rest_encryption_enabled = true`** and **`transit_encryption_enabled = true`** — data is encrypted at rest and over the wire, and validation refuses `false`. Pass `kms_key_id` for a customer-managed key; clients must connect over TLS. `transit_encryption_mode` may only be unset or `required`.
 - **`cluster_size = 2` + `automatic_failover_enabled = true` + `multi_az_enabled = true`** — a primary plus a replica in another AZ, with automatic promotion. These three move together: failover needs a replica, Multi-AZ needs failover.
 - **`snapshot_retention_limit = 7`** — automated daily backups retained for a week (upstream/AWS default is 0 = no backups).
 - **`node_type = "cache.t4g.micro"`** — Graviton, and a class that actually supports encryption + failover (t1/t2 don't).
@@ -81,7 +84,23 @@ Each hardened default is annotated `# Devotica fintech default` in [`variables.t
 - **`auto_minor_version_upgrade = true`** — pick up patch-level engine fixes automatically.
 - **Security group** admits only the configured `allowed_security_group_ids` / `allowed_cidr_blocks` on `port` — never `0.0.0.0/0` inbound.
 
-A `check` block warns if you enable failover without a replica, Multi-AZ without failover, or an AUTH token without transit encryption.
+`check` blocks warn (they do not block apply) if you enable failover without a replica, or Multi-AZ without failover.
+
+These are hard stops — `terraform plan` fails:
+
+- **Authentication**: neither `auth_token` nor a non-empty `user_group_ids` is set.
+- **AUTH token without TLS**: `auth_token` is set while `transit_encryption_enabled = false`. The token is never dropped silently.
+- **Encryption off**: `at_rest_encryption_enabled` or `transit_encryption_enabled` is `false`, or `transit_encryption_mode = "preferred"`.
+- **Environment tag**: `tags` has no `Environment`, or it is not `dev`, `stage` or `prod`.
+
+The `environment` input is a name segment (for example a short region code). It is applied as the `Region` tag and never overwrites the `Environment` tag from `tags`.
+
+## Upgrading (breaking changes)
+
+- Set `auth_token` (with TLS on) or `user_group_ids`; an unauthenticated group is refused.
+- Remove any `at_rest_encryption_enabled = false`, `transit_encryption_enabled = false` or `transit_encryption_mode = "preferred"`. An existing group that is not encrypted in transit cannot be migrated with this version; migrate it first.
+- Add `Environment = "dev"`, `"stage"` or `"prod"` to `tags` (`"production"` becomes `"prod"`).
+- If you set `environment`, its value moves from the `Environment` tag to a new `Region` tag.
 
 ## How this fits the Devotica catalog
 
@@ -143,14 +162,17 @@ module "redis" {
   # Allow the app tier in on 6379.
   allowed_security_group_ids = ["sg-0appapp00000000000"]
 
+  # Authentication is mandatory: an RBAC user group (or an auth_token).
+  user_group_ids = ["example-app-user-group"]
+
   # Fintech defaults already cover the rest: at-rest + in-transit encryption,
   # 2 nodes with automatic failover + Multi-AZ, 7-day snapshot retention,
   # Graviton node type, apply_immediately = false.
 
   tags = {
-    Environment = "sandbox"
+    Environment = "dev"
     Project     = "terraform-aws-elasticache-redis"
-    Owner       = "platform@devotica.com"
+    Owner       = "platform@example.com"
     CostCenter  = "PLATFORM-OSS"
     ManagedBy   = "Terraform"
     Repo        = "https://github.com/devotica-labs/terraform-aws-elasticache-redis"
@@ -205,7 +227,7 @@ module "redis" {
   # TLS in transit + RBAC (preferred over a shared auth token).
   transit_encryption_enabled = true
   transit_encryption_mode    = "required"
-  user_group_ids             = ["dvtca-prod-payments-app"]
+  user_group_ids             = ["example-prod-payments-app"]
 
   # Ingress only from the application security group.
   allowed_security_group_ids = ["sg-0appapp00000000000"]
@@ -231,9 +253,9 @@ module "redis" {
   cloudwatch_metric_alarms_enabled = true
 
   tags = {
-    Environment = "production"
+    Environment = "prod"
     Project     = "payments"
-    Owner       = "platform@devotica.com"
+    Owner       = "platform@example.com"
     CostCenter  = "PLATFORM"
     ManagedBy   = "Terraform"
     Repo        = "https://github.com/devotica-labs/terraform-aws-elasticache-redis"
@@ -244,18 +266,18 @@ module "redis" {
 ## Requirements
 
 | Name | Version |
-| ---- | ------- |
+|------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.11.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.44, < 7.0 |
 ## Providers
 
 | Name | Version |
-| ---- | ------- |
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.75.0 |
+|------|---------|
+| <a name="provider_aws"></a> [aws](#provider\_aws) | >= 6.44, < 7.0 |
 ## Resources
 
 | Name | Type |
-| ---- | ---- |
+|------|------|
 | [aws_cloudwatch_metric_alarm.cpu](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.memory](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_elasticache_parameter_group.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/elasticache_parameter_group) | resource |
@@ -268,7 +290,7 @@ module "redis" {
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-| ---- | ----------- | ---- | ------- | :------: |
+|------|-------------|------|---------|:--------:|
 | <a name="input_subnet_ids"></a> [subnet\_ids](#input\_subnet\_ids) | Private subnet IDs for the ElastiCache subnet group (one per AZ you want a node in). | `list(string)` | n/a | yes |
 | <a name="input_vpc_id"></a> [vpc\_id](#input\_vpc\_id) | VPC the Redis replication group and its security group live in. | `string` | n/a | yes |
 | <a name="input_alarm_actions"></a> [alarm\_actions](#input\_alarm\_actions) | ARNs notified when an alarm fires (e.g. an SNS topic). | `list(string)` | `[]` | no |
@@ -278,7 +300,7 @@ module "redis" {
 | <a name="input_allowed_security_group_ids"></a> [allowed\_security\_group\_ids](#input\_allowed\_security\_group\_ids) | Source security group IDs allowed to reach Redis on `port` (e.g. your app/ECS/EKS service SGs). | `list(string)` | `[]` | no |
 | <a name="input_apply_immediately"></a> [apply\_immediately](#input\_apply\_immediately) | Apply modifications immediately instead of during the maintenance window. | `bool` | `false` | no |
 | <a name="input_associated_security_group_ids"></a> [associated\_security\_group\_ids](#input\_associated\_security\_group\_ids) | Existing security group IDs to attach to the cache in addition to (or instead of) the created one. | `list(string)` | `[]` | no |
-| <a name="input_at_rest_encryption_enabled"></a> [at\_rest\_encryption\_enabled](#input\_at\_rest\_encryption\_enabled) | Encrypt data at rest. Uses an AWS-managed key unless `kms_key_id` is supplied. | `bool` | `true` | no |
+| <a name="input_at_rest_encryption_enabled"></a> [at\_rest\_encryption\_enabled](#input\_at\_rest\_encryption\_enabled) | Encrypt data at rest. Must be true; kept as an input for compatibility. Uses an AWS-managed key unless `kms_key_id` is supplied. | `bool` | `true` | no |
 | <a name="input_auth_token"></a> [auth\_token](#input\_auth\_token) | Redis AUTH token (16-128 chars, printable ASCII, no spaces or @ or /). Requires transit\_encryption\_enabled = true. Prefer RBAC via user\_group\_ids for new deployments (engine >= 6.x). REQUIRED unless user\_group\_ids is set — unauthenticated Redis is not permitted (PCI-DSS 8.2.1, RBI CA-5). | `string` | `null` | no |
 | <a name="input_auth_token_update_strategy"></a> [auth\_token\_update\_strategy](#input\_auth\_token\_update\_strategy) | How to apply auth\_token changes: `SET`, `ROTATE`, or `DELETE`. | `string` | `"ROTATE"` | no |
 | <a name="input_auto_minor_version_upgrade"></a> [auto\_minor\_version\_upgrade](#input\_auto\_minor\_version\_upgrade) | Apply minor engine upgrades automatically during the maintenance window (engine 6+). | `bool` | `true` | no |
@@ -295,7 +317,7 @@ module "redis" {
 | <a name="input_enabled"></a> [enabled](#input\_enabled) | Set to false to make this module a no-op (create nothing). | `bool` | `true` | no |
 | <a name="input_engine"></a> [engine](#input\_engine) | Cache engine: `redis` or `valkey`. | `string` | `"redis"` | no |
 | <a name="input_engine_version"></a> [engine\_version](#input\_engine\_version) | Engine version. Must be 6+ for transit encryption and auto minor upgrades. | `string` | `"7.1"` | no |
-| <a name="input_environment"></a> [environment](#input\_environment) | Environment segment used to compose resource names (e.g. a short region code). | `string` | `null` | no |
+| <a name="input_environment"></a> [environment](#input\_environment) | Environment segment used to compose resource names (e.g. a short region code). Also applied as the `Region` tag; it never sets the `Environment` tag, which comes from `tags`. | `string` | `null` | no |
 | <a name="input_family"></a> [family](#input\_family) | Parameter group family (e.g. `redis7`). | `string` | `"redis7"` | no |
 | <a name="input_final_snapshot_identifier"></a> [final\_snapshot\_identifier](#input\_final\_snapshot\_identifier) | Name of the final snapshot taken on destroy. Null skips the final snapshot. | `string` | `null` | no |
 | <a name="input_kms_key_id"></a> [kms\_key\_id](#input\_kms\_key\_id) | Customer-managed KMS key ARN for at-rest encryption (e.g. a terraform-aws-kms output). Null uses the AWS-managed key. Requires `at_rest_encryption_enabled = true`. | `string` | `null` | no |
@@ -316,14 +338,14 @@ module "redis" {
 | <a name="input_snapshot_retention_limit"></a> [snapshot\_retention\_limit](#input\_snapshot\_retention\_limit) | Days to retain automated snapshots. Devotica defaults to 7; 0 disables backups. | `number` | `7` | no |
 | <a name="input_snapshot_window"></a> [snapshot\_window](#input\_snapshot\_window) | Daily window (UTC) for automated snapshots. | `string` | `"06:30-07:30"` | no |
 | <a name="input_stage"></a> [stage](#input\_stage) | Stage / account segment used to compose resource names (e.g. "prod"). | `string` | `null` | no |
-| <a name="input_tags"></a> [tags](#input\_tags) | Tags applied to every taggable resource this module creates. | `map(string)` | `{}` | no |
-| <a name="input_transit_encryption_enabled"></a> [transit\_encryption\_enabled](#input\_transit\_encryption\_enabled) | Encrypt data in transit (TLS). Clients must connect over TLS when enabled. | `bool` | `true` | no |
-| <a name="input_transit_encryption_mode"></a> [transit\_encryption\_mode](#input\_transit\_encryption\_mode) | Transit-encryption migration mode: `preferred` or `required`. Set `preferred` first when enabling on an existing group, then `required`. | `string` | `null` | no |
+| <a name="input_tags"></a> [tags](#input\_tags) | Tags applied to every taggable resource this module creates. Must include `Environment` set to `dev`, `stage` or `prod`. | `map(string)` | `{}` | no |
+| <a name="input_transit_encryption_enabled"></a> [transit\_encryption\_enabled](#input\_transit\_encryption\_enabled) | Encrypt data in transit (TLS). Must be true; kept as an input for compatibility. Clients must connect over TLS. | `bool` | `true` | no |
+| <a name="input_transit_encryption_mode"></a> [transit\_encryption\_mode](#input\_transit\_encryption\_mode) | Transit-encryption mode: null (leave unset) or `required`. `preferred` is refused because it lets clients connect without TLS. | `string` | `null` | no |
 | <a name="input_user_group_ids"></a> [user\_group\_ids](#input\_user\_group\_ids) | RBAC user group IDs to associate with the replication group (preferred modern auth method for engine >= 6.x). REQUIRED unless auth\_token is set — unauthenticated Redis is not permitted (PCI-DSS 8.2.1, RBI CA-5). | `list(string)` | `null` | no |
 ## Outputs
 
 | Name | Description |
-| ---- | ----------- |
+|------|-------------|
 | <a name="output_arn"></a> [arn](#output\_arn) | Replication group ARN. |
 | <a name="output_auth_token_set"></a> [auth\_token\_set](#output\_auth\_token\_set) | Whether an AUTH token is configured (the token itself is never output). |
 | <a name="output_configuration_endpoint_address"></a> [configuration\_endpoint\_address](#output\_configuration\_endpoint\_address) | Configuration endpoint address (cluster mode). |
