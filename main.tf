@@ -27,7 +27,9 @@ locals {
 }
 
 # ---------------------------------------------------------------------------
-# Fintech guardrails (advisory checks — surface misconfig early in plan).
+# Availability advice (checks warn in plan; they do not block apply).
+# Security rules are hard stops instead: variable validations in variables.tf
+# and naming.tf, and preconditions on the replication group below.
 # ---------------------------------------------------------------------------
 check "failover_requires_replica" {
   assert {
@@ -40,32 +42,6 @@ check "multiaz_requires_failover" {
   assert {
     condition     = !var.multi_az_enabled || var.automatic_failover_enabled || var.cluster_mode_enabled
     error_message = "multi_az_enabled requires automatic_failover_enabled."
-  }
-}
-
-check "auth_token_requires_transit" {
-  assert {
-    condition     = var.auth_token == null || var.transit_encryption_enabled
-    error_message = "auth_token requires transit_encryption_enabled = true."
-  }
-}
-
-check "auth_required" {
-  assert {
-    condition = (
-      !local.enabled ||
-      var.auth_token != null ||
-      (var.user_group_ids != null && length(var.user_group_ids) > 0)
-    )
-    error_message = <<-EOT
-      Security violation: Redis authentication is not configured.
-      Every Redis replication group must have at least one of:
-        - auth_token: a 16-128 character AUTH token (legacy; requires transit_encryption_enabled = true)
-        - user_group_ids: an RBAC user group (preferred for new deployments, engine >= 6.x)
-      Neither is set. This would create an unauthenticated Redis endpoint, which
-      violates PCI-DSS Requirement 8.2.1 and RBI Cyber Security Framework control CA-5.
-      Set at least one before applying.
-    EOT
   }
 }
 
@@ -178,7 +154,7 @@ resource "aws_elasticache_replication_group" "this" {
   kms_key_id                 = var.at_rest_encryption_enabled ? var.kms_key_id : null
   transit_encryption_enabled = var.transit_encryption_enabled
   transit_encryption_mode    = var.transit_encryption_enabled ? var.transit_encryption_mode : null
-  auth_token                 = var.transit_encryption_enabled ? var.auth_token : null
+  auth_token                 = var.auth_token
   auth_token_update_strategy = var.auth_token != null ? var.auth_token_update_strategy : null
   user_group_ids             = var.user_group_ids
 
@@ -205,6 +181,26 @@ resource "aws_elasticache_replication_group" "this" {
 
   lifecycle {
     ignore_changes = [security_group_names]
+
+    # Authentication is mandatory: an unauthenticated endpoint is refused, not warned about.
+    precondition {
+      condition     = var.auth_token != null || try(length(var.user_group_ids), 0) > 0
+      error_message = <<-EOT
+        Security violation: Redis authentication is not configured.
+        Every Redis replication group must have at least one of:
+          - auth_token: a 16-128 character AUTH token (requires transit_encryption_enabled = true)
+          - user_group_ids: an RBAC user group (preferred for new deployments, engine >= 6.x)
+        Neither is set. This would create an unauthenticated Redis endpoint, which
+        violates PCI-DSS Requirement 8.2.1 and RBI Cyber Security Framework control CA-5.
+        Set auth_token or user_group_ids.
+      EOT
+    }
+
+    # auth_token is passed through as given; it is never dropped silently.
+    precondition {
+      condition     = var.auth_token == null || var.transit_encryption_enabled
+      error_message = "auth_token is set but transit_encryption_enabled is false. ElastiCache only accepts an AUTH token with TLS: set transit_encryption_enabled = true."
+    }
   }
 
   depends_on = [aws_elasticache_parameter_group.this]

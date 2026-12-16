@@ -68,7 +68,7 @@ module "redis" {
   cloudwatch_metric_alarms_enabled = true
 
   tags = {
-    Environment = "production"
+    Environment = "prod"
     Project     = "payments"
     Owner       = "platform@devotica.com"
     CostCenter  = "PLATFORM"

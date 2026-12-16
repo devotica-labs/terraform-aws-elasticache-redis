@@ -19,7 +19,7 @@ variable "namespace" {
 
 variable "environment" {
   type        = string
-  description = "Environment segment used to compose resource names (e.g. a short region code)."
+  description = "Environment segment used to compose resource names (e.g. a short region code). Also applied as the `Region` tag; it never sets the `Environment` tag, which comes from `tags`."
   default     = null
 }
 
@@ -43,8 +43,13 @@ variable "delimiter" {
 
 variable "tags" {
   type        = map(string)
-  description = "Tags applied to every taggable resource this module creates."
+  description = "Tags applied to every taggable resource this module creates. Must include `Environment` set to `dev`, `stage` or `prod`."
   default     = {}
+
+  validation {
+    condition     = contains(["dev", "stage", "prod"], lookup(var.tags, "Environment", null))
+    error_message = "tags must include Environment set to \"dev\", \"stage\" or \"prod\" (for example tags = { Environment = \"prod\" })."
+  }
 }
 
 locals {
@@ -54,10 +59,10 @@ locals {
   id            = join(var.delimiter, compact(local.name_segments))
 
   identity_tags = { for k, v in {
-    Name        = local.id
-    Namespace   = var.namespace
-    Environment = var.environment
-    Stage       = var.stage
+    Name      = local.id
+    Namespace = var.namespace
+    Region    = var.environment
+    Stage     = var.stage
   } : k => v if v != null && v != "" }
 
   # Module-owned tags are merged last so var.tags cannot override them.

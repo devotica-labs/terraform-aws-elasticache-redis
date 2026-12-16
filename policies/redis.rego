@@ -5,6 +5,9 @@ import rego.v1
 
 required_tags := {"ManagedBy", "Module"}
 
+# Matches the validation on var.tags in naming.tf.
+allowed_environments := {"dev", "stage", "prod"}
+
 resources := [rc |
 	some rc in input.resource_changes
 	rc.mode == "managed"
@@ -69,6 +72,16 @@ deny contains msg if {
 	object.get(rg.change.after, "snapshot_retention_limit", 0) < 7
 	msg := sprintf(
 		"DENY: %v — snapshot_retention_limit must be >= 7 days (RBI data durability).",
+		[rg.address],
+	)
+}
+
+# DENY 6: Environment tag must be dev, stage or prod
+deny contains msg if {
+	some rg in replication_groups
+	not object.get(object.get(rg.change.after, "tags", {}), "Environment", null) in allowed_environments
+	msg := sprintf(
+		"DENY: %v — tag Environment must be one of dev, stage, prod.",
 		[rg.address],
 	)
 }
