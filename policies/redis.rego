@@ -55,11 +55,19 @@ deny contains msg if {
 	)
 }
 
+# A tag counts as set only when it is a non-empty string. `not object.get(..., null)`
+# would never fire: null is a value in Rego, not false.
+tag_set(after, tag) if {
+	value := object.get(object.get(after, "tags", {}), tag, null)
+	is_string(value)
+	value != ""
+}
+
 # DENY 4: Required tags
 deny contains msg if {
 	some rg in replication_groups
 	some tag in required_tags
-	not object.get(object.get(rg.change.after, "tags", {}), tag, null)
+	not tag_set(rg.change.after, tag)
 	msg := sprintf(
 		"DENY: %v — missing required tag: %v.",
 		[rg.address, tag],
