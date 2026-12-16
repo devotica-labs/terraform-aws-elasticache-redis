@@ -47,7 +47,9 @@ variable "tags" {
   default     = {}
 
   validation {
-    condition     = contains(["dev", "stage", "prod"], lookup(var.tags, "Environment", null))
+    # A missing tag looks up as null; coalesce turns it into a value that fails the
+    # check (contains() refuses a null argument outright).
+    condition     = contains(["dev", "stage", "prod"], coalesce(lookup(var.tags, "Environment", null), "<missing>"))
     error_message = "tags must include Environment set to \"dev\", \"stage\" or \"prod\" (for example tags = { Environment = \"prod\" })."
   }
 }
